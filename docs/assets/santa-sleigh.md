@@ -13,6 +13,16 @@ window is `isSantaSeason` (`santaEve` and `santaLastMorning` in
 `core/assets/photo-seasons.js`, with the local sunset and sunrise hours); the
 sound button follows it too.
 
+Each crossing enters from beyond the left edge and is decided once, as it
+starts (`santaPass`): if Santa is free then (his hours, no snow, the sprite
+loaded) he flies it to the end, otherwise he waits for the next one. So he
+never pops up in the middle of the sky when the sunset arrives, a snowfall
+ends or time returns to normal speed during a crossing; sped-up time also
+drops the crossing in progress. A crossing already begun is finished even if
+sunrise comes meanwhile, and snow that starts during it fades him out with
+the falling flakes instead of making him vanish. Only the `flightPreview=santa`
+route starts mid-sky on purpose.
+
 The course is almost level and low, partly across the peaks: a shallow bow (`arcY`,
 about 40 units from edge to middle) lifts it a little in the middle, with only a
 slight bob from the gallop. Santa is never clipped to the sky: where the course

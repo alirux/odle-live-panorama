@@ -253,8 +253,9 @@
       this.santaSoundState = { passId: null, bellBurst: -1, ho1: false, ho2: false, lastPan: 0 };
       // A click asks for a greeting; the next frame starts it on the scene clock.
       this.santaGreet = { requested: false, start: -Infinity };
-      // Santa keeps real seconds (the scene's animation clock runs 1.25x and
-      // slows with the frame rate); each clock has its own starting point.
+      // Each Santa pass is decided when it starts (see drawSanta).
+      this.santaPass = null;
+      this.santaLast = null;
       for (const name of ['nebbia','deer','keepers','keepers-winter','sled','anna-summer','anna-winter','paraglider','helicopter']) {
         const image = new Image();
         image.onload = () => {
@@ -414,15 +415,30 @@
       if (!s.ho1 && t >= .22 && t <= .58 && this.audio.playHoHoHo(pan, opacity)) s.ho1 = true;
       if (!s.ho2 && t >= .68 && t <= .88 && this.audio.playHoHoHo(pan, opacity)) s.ho2 = true;
     }
-    drawSanta(life, ctx, scene, rect, state, options, elapsed, snowing, preview) {
-      if (!preview && !this.isSantaSeason(options)) return;
-      this.loadSanta();
-      if (snowing || !this.assets.santa) return;
+    drawSanta(life, ctx, scene, rect, state, options, elapsed, snow, preview) {
       const cycleLength = SANTA_CYCLE, start = SANTA_START;
       const offset = preview ? start + SANTA_DURATION * .42 : 0;
       const cycle = (((elapsed + offset) % cycleLength) + cycleLength) % cycleLength;
       const t = (cycle - start) / SANTA_DURATION;
+      const passId = Math.floor((elapsed + offset) / cycleLength);
+      const season = preview || this.isSantaSeason(options);
+      if (season) this.loadSanta();
+      // Free to set off: his hours, no snow and the sprite ready.
+      const free = season && snow <= .001 && Boolean(this.assets.santa);
+      const last = this.santaLast;
+      this.santaLast = { passId, t, free };
       if (t < 0 || t > 1) { this.santaGreet.requested = false; return; }
+      if (!this.santaPass || this.santaPass.id !== passId) {
+        // A pass is decided once, as it starts from the left edge: if Santa is
+        // free then he flies it to the end, otherwise he waits for the next
+        // one. So sunset, the end of a snowfall or the return from sped-up
+        // time never make him pop up in the middle of the sky.
+        const atStart = t <= .05 || Boolean(last && last.free && (last.passId < passId || last.t < 0));
+        this.santaPass = { id: passId, flying: Boolean(preview) || (free && atStart) };
+      }
+      // Snow that begins during a pass makes him fade away, not vanish.
+      const snowFade = 1 - M.smooth(0, .3, snow);
+      if (!this.santaPass.flying || !this.assets.santa || snowFade <= 0) { this.santaGreet.requested = false; return; }
       const reduced = Boolean(options.reducedMotion);
       const animSeconds = (options.animationTime || 0) / 1000;
       if (this.santaGreet.requested) {
@@ -452,7 +468,7 @@
       const pitch = M.clamp(Math.atan2(dy, 1892) * .55, -.15, .15);
       const bob = reduced ? 0 : Math.sin(gallopPhase * Math.PI * 2) * .7;
       const y = arcY(t) + bob;
-      const opacity = M.smooth(0, .05, t) * (1 - M.smooth(.95, 1, t));
+      const opacity = M.smooth(0, .05, t) * (1 - M.smooth(.95, 1, t)) * snowFade;
       this.updateSantaAudio(life, x, t, opacity, elapsed, offset, cycleLength, bellPose, bellBurst, bellWindow, reduced, greeting);
       const asset = this.assets.santa;
       const width = 132, height = width * asset.height / asset.width;
@@ -611,11 +627,16 @@
       if (this.started===null) this.started=options.animationTime;
       // They fly at wall-clock pace: with the day sped up they would cross a
       // sky that races past them, so they stay away.
-      if (options.season && options.season.accelerated) return;
+      if (options.season && options.season.accelerated) {
+        // Back at normal speed, Santa waits for a fresh pass from the left.
+        this.santaLast = null; this.santaPass = null;
+        return;
+      }
       const elapsed=(options.animationTime-this.started)/1000;
       const preview=new URLSearchParams(location.search).get('flightPreview');
-      const snowing = window.PhotoSeasons.snowfall(options.season, options.simMs) > .001;
-      this.drawSanta(life, ctx, scene, rect, state, options, elapsed, snowing, preview === 'santa');
+      const snow = window.PhotoSeasons.snowfall(options.season, options.simMs);
+      const snowing = snow > .001;
+      this.drawSanta(life, ctx, scene, rect, state, options, elapsed, snow, preview === 'santa');
       if (preview==='santa' || state.sunAltitude<5) return;
       const offset=preview==='helicopter'?25+65*.46:preview==='paraglider'?150+130*.46:0;
       const cycle=(((elapsed+offset)%300)+300)%300;

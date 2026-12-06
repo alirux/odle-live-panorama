@@ -220,9 +220,17 @@ test('Santa sleigh is lazy-loaded only on Christmas Eve night or in preview', ()
 });
 
 test('Santa flies from sunset on Christmas Eve until the gifts appear at sunrise, never in snowfall or accelerated time', () => {
-  const { r, draws, ctx, life, rect, scene } = santaRenderer();
   const at = (month, day, hour, extra = {}) => ({ language: 'it', simMs: 500000,
     season: S.at({ year: month === 1 ? 2027 : 2026, month, day, hour }), hour, sunriseHour: 8, sunsetHour: 16.5, ...extra });
+  // A page opened with these conditions: the clock origin, then a frame at ms.
+  const fresh = (options, ms) => {
+    const { r, draws, ctx, life, rect, scene } = santaRenderer();
+    r.flights(life, ctx, scene, rect, { sunAltitude: -20 }, { ...options, animationTime: 0 });
+    draws.length = 0; life.hotspots.length = 0;
+    r.flights(life, ctx, scene, rect, { sunAltitude: -20 }, { ...options, animationTime: ms });
+    return { count: draws.length, hotspots: life.hotspots, r };
+  };
+  const { r, draws, ctx, life, rect, scene } = santaRenderer();
   const fly = (options, ms) => { draws.length = 0; life.hotspots.length = 0;
     r.flights(life, ctx, scene, rect, { sunAltitude: -20 }, { ...options, animationTime: ms }); return draws.length; };
   // Clock origin, then the quiet gap before the crossing (20 s into each 120 s cycle).
@@ -234,24 +242,68 @@ test('Santa flies from sunset on Christmas Eve until the gifts appear at sunrise
   // Every two minutes.
   assert.ok(fly(at(12, 24, 22), 160000) >= 1);
   // From sunset on the 24th (16:30 here) until sunrise on the 25th (08:00).
-  assert.equal(fly(at(12, 24, 16.4), 40000), 0);
-  assert.ok(fly(at(12, 24, 16.6), 40000) >= 1);
-  assert.ok(fly(at(12, 25, 7.9), 40000) >= 1);
-  assert.equal(fly(at(12, 25, 8.1), 40000), 0);
+  assert.equal(fresh(at(12, 24, 16.4), 40000).count, 0);
+  assert.ok(fresh(at(12, 24, 16.6), 40000).count >= 1);
+  assert.ok(fresh(at(12, 25, 7.9), 40000).count >= 1);
+  assert.equal(fresh(at(12, 25, 8.1), 40000).count, 0);
   // Never on other nights.
   for (const [m, d] of [[12, 7], [12, 15], [12, 23], [12, 25], [12, 26], [1, 1]]) {
-    assert.equal(fly(at(m, d, 22), 40000), 0, `${m}/${d}`);
+    assert.equal(fresh(at(m, d, 22), 40000).count, 0, `${m}/${d}`);
   }
   // Snowfall and accelerated time keep him away.
-  assert.equal(fly(at(12, 24, 22, { simMs: 60000 }), 40000), 0);
+  assert.equal(fresh(at(12, 24, 22, { simMs: 60000 }), 40000).count, 0);
   const eve = at(12, 24, 22);
-  assert.equal(fly({ ...eve, season: { ...eve.season, accelerated: true } }, 40000), 0);
+  assert.equal(fresh({ ...eve, season: { ...eve.season, accelerated: true } }, 40000).count, 0);
   // The sound button follows the same window.
   assert.equal(r.isSantaSeason(at(12, 24, 12)), false);
   assert.equal(r.isSantaSeason(at(12, 24, 17)), true);
   assert.equal(r.isSantaSeason(at(12, 25, 4)), true);
   assert.equal(r.isSantaSeason(at(12, 25, 10)), false);
   assert.equal(r.isSantaSeason(at(12, 15, 22)), false);
+});
+
+test('Santa never pops up mid-sky: a pass is decided as it starts and finished once begun', () => {
+  const at = (hour, extra = {}) => ({ language: 'it', simMs: 500000,
+    season: S.at({ year: 2026, month: hour < 12 ? 12 : 12, day: hour < 12 ? 25 : 24, hour }), hour,
+    sunriseHour: 8, sunsetHour: 16.5, ...extra });
+  // Frames every half second, with the conditions given for each moment.
+  const run = (conditions, until) => {
+    const { r, draws, ctx, life, rect, scene } = santaRenderer();
+    const seen = [];
+    for (let ms = 0; ms <= until; ms += 500) {
+      draws.length = 0; life.hotspots.length = 0;
+      r.flights(life, ctx, scene, rect, { sunAltitude: -20 }, { ...conditions(ms), animationTime: ms });
+      seen.push({ ms, drawn: draws.length > 0, card: life.hotspots.some(h => h.id === 'santa') });
+    }
+    const drawnAt = ms => seen.find(f => f.ms === ms).drawn;
+    return { seen, drawnAt };
+  };
+  // Sunset falls during a pass: he waits for the next one, which starts at the left.
+  const sunset = run(ms => at(ms < 30000 ? 16.4 : 16.6), 160000);
+  assert.ok(sunset.seen.filter(f => f.ms <= 75000).every(f => !f.drawn));
+  assert.equal(sunset.drawnAt(141000), true);
+  // A snowfall ends during a pass: the same.
+  const thaw = run(ms => at(22, { simMs: ms < 30000 ? 60000 : 500000 }), 160000);
+  assert.ok(thaw.seen.filter(f => f.ms <= 75000).every(f => !f.drawn));
+  assert.equal(thaw.drawnAt(141000), true);
+  // Back from sped-up time during a pass: the same.
+  const sped = run(ms => { const o = at(22); return ms >= 25000 && ms < 35000 ? { ...o, season: { ...o.season, accelerated: true } } : o; }, 160000);
+  assert.ok(sped.seen.filter(f => f.ms >= 35000 && f.ms <= 75000).every(f => !f.drawn));
+  assert.equal(sped.drawnAt(141000), true);
+  // Snow that begins during a pass fades him out: still drawn but too faint
+  // for his card, then gone; the clear pass before was flown normally.
+  const flurry = run(ms => at(22, { simMs: ms < 40000 ? 500000 : ms < 45000 ? 5875 : 60000 }), 50000);
+  assert.equal(flurry.drawnAt(35000), true);
+  const fading = flurry.seen.find(f => f.ms === 42000);
+  assert.equal(fading.drawn, true);
+  assert.equal(fading.card, false);
+  assert.equal(flurry.drawnAt(48000), false);
+  // Sunrise during a pass: he finishes it instead of vanishing.
+  const dawn = run(ms => ms < 40000 ? at(7.9) : at(8.1), 60000);
+  assert.equal(dawn.drawnAt(55000), true);
+  // And the next pass after sunrise does not start.
+  const after = run(ms => ms < 40000 ? at(7.9) : at(8.1), 160000);
+  assert.equal(after.drawnAt(141000), false);
 });
 
 test('Santa tooltip invites a click and drops the timetable, and his course stays almost level', () => {
