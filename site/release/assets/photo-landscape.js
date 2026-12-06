@@ -517,10 +517,12 @@
         this.cloudPlate = document.createElement('canvas');
         this.cloudPlate.width = 836; this.cloudPlate.height = 471;
         const c = this.cloudPlate.getContext('2d');
-        const tone = value => Math.round(value * (.10 + light * .90));
+        // By day the clouds follow the light; at night they keep a dim
+        // blue-grey, lit from below by the snow, instead of going black.
+        const tone = (day, night = day * .10) => Math.round(night + (day - night) * light);
         const sky = c.createLinearGradient(0,0,0,471);
-        sky.addColorStop(0, `rgb(${tone(119)},${tone(130)},${tone(143)})`);
-        sky.addColorStop(1, `rgb(${tone(200)},${tone(206)},${tone(210)})`);
+        sky.addColorStop(0, `rgb(${tone(119,27)},${tone(130,34)},${tone(143,47)})`);
+        sky.addColorStop(1, `rgb(${tone(200,45)},${tone(206,51)},${tone(210,62)})`);
         c.fillStyle = sky; c.fillRect(0,0,836,471);
         // Broad overlapping banks give the opaque sky soft cloud structure.
         for (let i = 0; i < 42; i++) {
@@ -528,7 +530,7 @@
           const y = ((Math.sin(i * 269.5 + 17) * 22578.1459) % 1 + 1) % 1 * 520 - 30;
           c.save(); c.translate(x,y); c.scale(150 + i % 4 * 30,35 + i % 5 * 10);
           const cloud = c.createRadialGradient(0,0,0,0,0,1);
-          const shade = tone(i % 3 === 0 ? 80 : 230);
+          const shade = i % 3 === 0 ? tone(80,16) : tone(230,60);
           cloud.addColorStop(0, `rgba(${shade},${shade},${shade},.22)`);
           cloud.addColorStop(1, `rgba(${shade},${shade},${shade},0)`);
           c.fillStyle = cloud; c.fillRect(-1,-1,2,2); c.restore();

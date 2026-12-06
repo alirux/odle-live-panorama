@@ -113,7 +113,10 @@
           button.setAttribute('aria-describedby', 'photo-life-tooltip');
           button.addEventListener('focus', () => this.show(p.id));
           button.addEventListener('blur', () => this.hide());
-          button.addEventListener('click', e => { if (e.detail === 0) this.show(p.id); });
+          button.addEventListener('click', e => {
+            if (e.detail === 0) this.show(p.id);
+            if (p.id === 'santa') window.photoVisitors?.greetSanta?.();
+          });
           button.addEventListener('keydown', e => { if (e.key === 'Escape') { this.hide(); button.blur(); } });
           document.body.append(button); this.buttons.set(p.id, button);
         }
@@ -458,6 +461,22 @@
       c.fillStyle = light; c.fillRect(0, 0, plate.width, plate.height);
       return this.christmasGlowPlate = plate;
     }
+    // Warm light from the tree's twinkling bulbs falling onto the gift boxes.
+    christmasGiftsGlow() {
+      if (this.christmasGiftsGlowPlate) return this.christmasGiftsGlowPlate;
+      const source = this.assets.christmasGifts, plate = document.createElement('canvas');
+      plate.width = 256; plate.height = Math.round(256 * source.height / source.width);
+      const c = plate.getContext('2d');
+      c.drawImage(source, 0, 0, plate.width, plate.height);
+      c.globalCompositeOperation = 'source-in';
+      const light = c.createRadialGradient(plate.width / 2, plate.height * .08, 0,
+        plate.width / 2, plate.height * .2, plate.width * .68);
+      light.addColorStop(0, 'rgba(255,226,162,1)');
+      light.addColorStop(.55, 'rgba(255,204,132,.6)');
+      light.addColorStop(1, 'rgba(255,184,110,.08)');
+      c.fillStyle = light; c.fillRect(0, 0, plate.width, plate.height);
+      return this.christmasGiftsGlowPlate = plate;
+    }
     // A drift of snow piled round the trunk, in the blue of the shaded snow
     // of the daytime plate there; the shared tint carries it into the night.
     christmasMound() {
@@ -472,14 +491,29 @@
       c.fillStyle = drift; c.beginPath(); c.arc(0, 0, 1, 0, Math.PI * 2); c.fill();
       return plate;
     }
-    drawChristmasTree(ctx, state, options) {
+    drawChristmasTree(ctx, state, options, rect = null) {
       const season = options.season;
       const day = season?.christmasDay || 0;
       if (!day || !season.snow || (season.christmasRemoval && options.hour >= options.sunriseHour)) return;
+      const showGifts = Boolean(
+        (season.christmasGiftsArrival && options.hour >= options.sunriseHour) ||
+        (season.christmasGiftsRemoval && options.hour < options.sunriseHour)
+      );
       this.load('christmasTree', 'assets/photo/christmas-tree.webp');
       this.load('christmasLights', 'assets/photo/christmas-lights.webp');
+      if (showGifts) this.load('christmasGifts', 'assets/photo/christmas-gifts.webp');
       const tree = this.assets.christmasTree;
       if (!tree) return;
+      const en = options.language === 'en';
+      if (rect) {
+        this.hotspots.push({
+          ...M.worldToScreen(rect, 991, 595),
+          id: 'christmas-tree',
+          radius: Math.max(12, 24 * rect.scale),
+          name: en ? 'Christmas tree' : 'Albero di Natale',
+          rows: []
+        });
+      }
       const night = options.hour >= options.sunsetHour || options.hour < options.sunriseHour;
       const lit = day === 7 && night && (!season.christmasFirstNight || options.hour >= options.sunsetHour);
       const dark = 1 - M.smooth(-15, -2, state.sunAltitude);
@@ -497,6 +531,53 @@
       ctx.drawImage(this.tinted('christmasTree', state, { mute: .22, nightMute: .4, haze: .1 }), -56, -160, 112, 164);
       this.assets.christmasMound ||= this.christmasMound();
       ctx.drawImage(this.tinted('christmasMound', state), -30, -6, 60, 15);
+      // The lit tree breathes slowly; the pool of light and the gifts follow it.
+      const breathe = lit && !options.reducedMotion ? .5 - .5 * Math.cos(clock / 1000 * Math.PI * 2 / 3.4) : .5;
+      if (lit) {
+        // A warm pool of light on the snow round the foot of the tree, wide
+        // enough to read at full-panorama size, under the gifts when present.
+        const r = 54, k = .85 + breathe * .3;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.translate(0, 4); ctx.scale(1, .3);
+        const pool = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+        pool.addColorStop(0, `rgba(255,198,122,${(.34 * k).toFixed(3)})`);
+        pool.addColorStop(.45, `rgba(255,176,102,${(.15 * k).toFixed(3)})`);
+        pool.addColorStop(1, 'rgba(255,160,90,0)');
+        ctx.fillStyle = pool;
+        ctx.fillRect(-r, -r, r * 2, r * 2);
+        ctx.restore();
+      }
+      if (showGifts && this.assets.christmasGifts) {
+        this.shadow(ctx, 0, 6.5, 28, 4.5, .20);
+        // Under the lit tree the wrapping keeps more of its colour than in
+        // plain moonlight. The tint cache is keyed by name, hence the alias.
+        this.assets.christmasGiftsLit ||= this.assets.christmasGifts;
+        const giftsGrade = lit ? { mute: .22, nightMute: .14, haze: .12 } : { mute: .28, nightMute: .42, haze: .12 };
+        ctx.drawImage(this.tinted(lit ? 'christmasGiftsLit' : 'christmasGifts', state, giftsGrade), -27, -15, 54, 24);
+        if (lit) {
+          // Soft light warms the wrapping without washing out its colours;
+          // the additive pass is the visible glow of the bulbs above.
+          const glow = this.christmasGiftsGlow();
+          ctx.save();
+          ctx.globalCompositeOperation = 'soft-light';
+          ctx.globalAlpha = .75 + breathe * .15;
+          ctx.drawImage(glow, -27, -15, 54, 24);
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = .3 + breathe * .12;
+          ctx.drawImage(glow, -27, -15, 54, 24);
+          ctx.restore();
+        }
+        if (rect) {
+          this.hotspots.push({
+            ...M.worldToScreen(rect, 991, 667),
+            id: 'christmas-gifts',
+            radius: Math.max(10, 20 * rect.scale),
+            name: en ? 'Christmas gifts' : 'Regali di Natale',
+            rows: []
+          });
+        }
+      }
       if (lit) {
         ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = .1;
         ctx.drawImage(this.christmasGlow(), -56, -160, 112, 164);
@@ -584,12 +665,6 @@
           ctx.beginPath(); ctx.arc(0,-155,.6 + pulse * .5,0,Math.PI*2); ctx.fill();
         }
       }
-      if (lit) {
-        ctx.save(); ctx.scale(1,.2);
-        const pool=ctx.createRadialGradient(0,0,0,0,0,53);
-        pool.addColorStop(0,'rgba(226,241,255,.13)'); pool.addColorStop(1,'rgba(226,241,255,0)');
-        ctx.fillStyle=pool; ctx.fillRect(-53,-53,106,106); ctx.restore();
-      }
       ctx.restore();
     }
     frame(ctx, scene, w, h, state, options) {
@@ -600,7 +675,7 @@
       const rect = scene.layout(w,h);
       const hutSchedule = M.hutSchedule(options.hour, options.sunriseHour, options.sunsetHour);
       ctx.save(); ctx.translate(rect.x, rect.y); ctx.scale(rect.scale, rect.scale);
-      this.drawChristmasTree(ctx, state, options);
+      this.drawChristmasTree(ctx, state, options, rect);
       this.drawWindowLights(ctx, scene, state, options);
       this.drawHutDetails(ctx, state, options.animationTime, hutSchedule, options.reducedMotion, options.season);
       window.photoVisitors.ground(this,ctx,rect,state,options,hutSchedule);

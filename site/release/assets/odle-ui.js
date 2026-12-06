@@ -192,6 +192,9 @@ const geolocateNote =
 const geolocatePrivacy =
   document.querySelector("#geolocate-privacy");
 
+const controlSound =
+  document.querySelector("#control-sound");
+
 const controlFullscreen =
   document.querySelector("#control-fullscreen");
 
@@ -546,6 +549,7 @@ const interfaceText = {
     privacy:"Privacy",
     locationNote:"Serve solo a calcolare il cielo dal tuo punto di vista. Resta nel browser e non viene condivisa con nessuno.",
     enterFullscreen:"Schermo intero", exitFullscreen:"Esci da schermo intero",
+    sound:"Suoni",
     controls:"Controlli della simulazione",
     compass:"Bussola prospettica: la scena guarda verso sud",
     landscape:"Paesaggio interattivo: gli abeti oscillano al vento e reagiscono al movimento del puntatore",
@@ -587,6 +591,7 @@ const interfaceText = {
     privacy:"Privacy",
     locationNote:"Only used to work out the sky from where you are. It stays in your browser and is shared with nobody.",
     enterFullscreen:"Full screen", exitFullscreen:"Leave full screen",
+    sound:"Sounds",
     controls:"Simulation controls",
     compass:"Perspective compass: the scene faces south",
     landscape:"Interactive landscape: fir trees sway in the wind and respond to pointer movement",
@@ -719,6 +724,7 @@ function applyInterfaceLanguage() {
   geolocatePrivacy.textContent = text("privacy");
   geolocatePrivacy.href = introPrivacy.href;
   setButtonLabel(controlFullscreen,text(isFullscreen() ? "exitFullscreen" : "enterFullscreen"));
+  updateSoundState();
   document.querySelector('label[for="control-latitude"]').textContent = text("latitude");
   document.querySelector('label[for="control-longitude"]').textContent = text("longitude");
   setButtonLabel(sceneForm.querySelector(".control-apply"),text("applyScene"));
@@ -1783,6 +1789,36 @@ function updateFullscreenState() {
   noteUserActivity();
 }
 
+
+// The button shows sound as on only when it can really be heard: turned on
+// in an earlier visit, it stays blocked until the first click on the page.
+function updateSoundState() {
+  if (!controlSound || !window.photoVisitors?.audio) return;
+  const visible = window.photoVisitors.isSantaSeason(scene.photoLifeOptions);
+  if (controlSound.hidden !== !visible) controlSound.hidden = !visible;
+  const audible = window.photoVisitors.audio.isAudible();
+  controlSound.classList.toggle("muted",!audible);
+  if (controlSound.getAttribute("aria-pressed") !== String(audible)) {
+    controlSound.setAttribute("aria-pressed",String(audible));
+  }
+  if (controlSound.title !== text("sound")) setButtonLabel(controlSound,text("sound"));
+}
+
+if (controlSound && window.photoVisitors?.audio) {
+  const audio = window.photoVisitors.audio;
+  // Read at press time: the page's first press also unblocks the audio,
+  // which must not turn the click into "mute".
+  let audibleAtPress = null;
+  controlSound.addEventListener("pointerdown",() => { audibleAtPress = audio.isAudible(); });
+  controlSound.addEventListener("click",() => {
+    const audible = audibleAtPress ?? audio.isAudible();
+    audibleAtPress = null;
+    audio.setMuted(audible);
+    updateSoundState();
+  });
+  window.photoVisitors.audio.onChange(updateSoundState);
+  updateSoundState();
+}
 
 // iPhone Safari has no Fullscreen API at all, so the button only shows up
 // where the browser can actually honour it
@@ -3002,6 +3038,7 @@ function showAstronomy({ now, lunarPhase, daylight, timeZone, solarEvents }) {
   );
 
   applyInterfaceColors(daylight);
+  updateSoundState();
 }
 
 
