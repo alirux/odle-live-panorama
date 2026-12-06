@@ -156,6 +156,7 @@
       box-shadow:0 12px 35px rgba(32,49,46,.08);
     }
     .shot img { aspect-ratio:16/9; object-fit:cover; }
+    .shot video { display:block; width:100%; height:auto; aspect-ratio:16/9; object-fit:cover; }
     .detail-shot img { transform:scale(var(--zoom,1.8)); transform-origin:var(--origin,center); }
     .toolbar-shot { --zoom:2.35; --origin:left bottom; }
     .panel-shot { --zoom:1.7; --origin:left bottom; }
@@ -240,6 +241,7 @@
     @media (prefers-reduced-motion:reduce) { html { scroll-behavior:auto; } }
   </style>
   <script src="/assets/js/analytics.js" defer></script>
+  <script src="/assets/photo-seasons.js?v=santa-eve-20261206"></script>
 </head>
 <body>
   <header class="topbar">
@@ -258,7 +260,21 @@
 
   <main>
     <div class="hero">
-      <img class="hero-photo" src="/assets/help/hero-band.jpg" width="2200" height="773" alt="" aria-hidden="true">
+      <img class="hero-photo" id="hero-photo" width="2200" height="773" alt="" aria-hidden="true">
+      <script>
+        // The band follows the scene's calendar: snowy while the scene is in
+        // its winter look (from late November to early February), on the
+        // civil date of the Odle. ?previewTime= works as in the scene.
+        (function () {
+          const preview = Date.parse(new URLSearchParams(location.search).get("previewTime") || "");
+          const now = new Date(Number.isFinite(preview) ? preview : Date.now());
+          const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Rome",year:"numeric",month:"numeric",day:"numeric",hour:"numeric",hourCycle:"h23"})
+            .formatToParts(now).filter(p => p.type !== "literal").map(p => [p.type,Number(p.value)]));
+          const winter = window.PhotoSeasons && window.PhotoSeasons.at(parts).snow >= .5;
+          document.getElementById("hero-photo").src = winter ? "/assets/help/hero-band-winter.jpg" : "/assets/help/hero-band.jpg";
+        })();
+      </script>
+      <noscript><img class="hero-photo" src="/assets/help/hero-band.jpg" width="2200" height="773" alt=""></noscript>
       <div class="hero-inner">
         <p class="eyebrow" data-lang="it">Come si guarda</p><p class="eyebrow" data-lang="en">How to watch</p>
         <h1 data-lang="it">Sembra una cartolina</h1><h1 data-lang="en">It looks like a postcard</h1>
@@ -299,13 +315,25 @@
         <figure><div class="shot"><img src="/assets/help/winter-night.jpg" loading="lazy" alt="La malga innevata di notte"></div><figcaption><strong data-lang="it">Notte d’inverno</strong><strong data-lang="en">Winter night</strong><span data-lang="it">Il camino fuma anche di notte, appena visibile al buio.</span><span data-lang="en">The chimney smokes through the night, barely visible in the dark.</span></figcaption></figure>
       </div>
       <div class="feature">
-        <div class="shot"><img src="/assets/help/winter-christmas.jpg" loading="lazy" alt="Un abete addobbato e illuminato accanto alla malga innevata, di notte"></div>
+        <div class="shot"><img src="/assets/help/winter-christmas.gif" loading="lazy" alt="Un abete addobbato accanto alla malga innevata, di notte, con le luci che scintillano"></div>
         <div class="feature-copy">
           <h3 data-lang="it">Aspettando il Natale</h3><h3 data-lang="en">Waiting for Christmas</h3>
           <p data-lang="it">A dicembre, accanto alla malga, spunta un abete. Qualcuno lo addobba con pazienza, un giorno dopo l’altro, finché una sera si accende.</p>
           <p data-lang="en">In December a spruce appears beside the hut. Someone decorates it patiently, day after day, until one evening it lights up.</p>
           <p data-lang="it">Torna a trovarlo quando fa buio: tra la neve e le finestre accese, le sue luci scintillano fino all’alba.</p>
           <p data-lang="en">Come back after dark: between the snow and the lit windows, its lights twinkle until dawn.</p>
+        </div>
+      </div>
+      <div class="feature reverse">
+        <div class="shot"><video class="lazy-video" muted loop playsinline preload="none" poster="/assets/help/winter-santa.jpg" data-src="/assets/help/winter-santa.mp4" aria-label="La slitta di Babbo Natale con le renne attraversa di notte il cielo davanti alle cime innevate"></video></div>
+        <div class="feature-copy">
+          <h3 data-lang="it">La notte della Vigilia</h3><h3 data-lang="en">Christmas Eve night</h3>
+          <p data-lang="it">La notte della Vigilia, appena il sole scende dietro le montagne, alza gli occhi: quattro renne trascinano la slitta di Babbo Natale davanti alle cime, lasciandosi dietro una scia di polvere di stelle. Passa e ripassa fino all’alba.</p>
+          <p data-lang="en">On Christmas Eve, once the sun has slipped behind the mountains, look up: four reindeer pull Santa’s sleigh across the peaks, leaving a trail of stardust behind them. He passes again and again until dawn.</p>
+          <p data-lang="it">Prova a cliccarlo: ti saluterà con la sua campanella. E se accendi i suoni, sentirai anche i sonagli e il suo «Oh oh oh».</p>
+          <p data-lang="en">Try clicking him: he will greet you with his bell. Turn the sounds on and you will also hear the sleigh bells and his “Ho ho ho”.</p>
+          <p data-lang="it">Al mattino di Natale la slitta non c’è più, ma sotto l’abete è comparso qualcosa che prima non c’era: i regali restano lì fino all’alba di Santo Stefano.</p>
+          <p data-lang="en">On Christmas morning the sleigh is gone, but something new is waiting beneath the spruce: the gifts stay there until dawn on Boxing Day.</p>
         </div>
       </div>
       <aside class="scene-note"><span data-lang="it"><strong>Scena artistica.</strong> Il panorama usa immagini generate e rielaborate con AI. Non è una fotografia documentaria.</span><span data-lang="en"><strong>Artistic scene.</strong> The panorama uses AI-generated and reworked images. It is not a documentary photograph.</span></aside>
@@ -326,6 +354,7 @@
             <li><svg viewBox="0 0 20 20"><path d="M4 5l5 5-5 5M11 5l5 5-5 5"></path></svg><div><strong data-lang="it">Avanti veloce</strong><strong data-lang="en">Fast forward</strong><span data-lang="it">Accelera il tempo per osservare l’evoluzione della scena.</span><span data-lang="en">Speeds up time to reveal how the scene evolves.</span></div></li>
             <li><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.5"></circle><path d="M10 6.5V10l2.6 1.7"></path></svg><div><strong data-lang="it">Adesso</strong><strong data-lang="en">Now</strong><span data-lang="it">Torna a data, ora e velocità reali.</span><span data-lang="en">Returns to the real date, time and speed.</span></div></li>
             <li><svg viewBox="0 0 20 20"><path d="M3 6h6M13 6h4M3 14h4M11 14h6"></path><circle cx="11" cy="6" r="2"></circle><circle cx="9" cy="14" r="2"></circle></svg><div><strong data-lang="it">Quando e dove</strong><strong data-lang="en">When and where</strong><span data-lang="it">Apre data, ora e posizione dell’osservatore.</span><span data-lang="en">Opens the observer’s date, time and position.</span></div></li>
+            <li><svg viewBox="0 0 20 20"><path d="M3.5 8v4h3.2L11 15.5v-11L6.7 8H3.5zM13.8 7.5a3.8 3.8 0 0 1 0 5M15.9 5.5a6.6 6.6 0 0 1 0 9"></path></svg><div><strong data-lang="it">Suoni</strong><strong data-lang="en">Sounds</strong><span data-lang="it">Attiva o disattiva gli effetti sonori stagionali (disattivati all’avvio, visibile la notte della Vigilia).</span><span data-lang="en">Turns seasonal sound effects on or off (muted by default, shown on Christmas Eve night).</span></div></li>
             <li><svg viewBox="0 0 20 20"><path d="M3.5 7.5v-4h4M16.5 7.5v-4h-4M3.5 12.5v4h4M16.5 12.5v4h-4"></path></svg><div><strong data-lang="it">Schermo intero</strong><strong data-lang="en">Full screen</strong><span data-lang="it">Mostra solo la scena, dove il browser lo consente.</span><span data-lang="en">Shows only the scene, where the browser allows it.</span></div></li>
           </ul>
         </div>
@@ -383,12 +412,14 @@
         <figure><div class="shot"><img src="/assets/help/life-anna.jpg" loading="lazy" alt="Anna seduta nella neve davanti alla malga, con giacca e sciarpa"></div><figcaption><strong>Anna</strong><span data-lang="it">D’estate raccoglie fiori nel prato, d’inverno gioca con la neve.</span><span data-lang="en">She picks flowers in the meadow in summer and plays in the snow in winter.</span></figcaption></figure>
         <figure><div class="shot"><img src="/assets/help/life-deer.jpg" loading="lazy" alt="Una capriola e il suo cerbiatto sul prato accanto al sentiero, al tramonto"></div><figcaption><strong data-lang="it">Selva e Ghianda</strong><strong data-lang="en">Selva and Ghianda</strong><span data-lang="it">Capriola e cerbiatto: escono dal bosco solo all’alba e al tramonto.</span><span data-lang="en">A roe deer and her fawn: they leave the forest only at dawn and dusk.</span></figcaption></figure>
       </div>
-      <p data-lang="it">D’estate Carolina, Bianca e Alma pascolano accanto alla malga e di giorno passano un elicottero di soccorso e un parapendio. D’inverno le mucche lasciano il pascolo, Albert, Benedikta e Anna si coprono e rientrano quando nevica, e il camino fuma anche di notte. Ognuno ha una scheda: passaci sopra, toccalo o raggiungilo con Tab.</p>
-      <p data-lang="en">In summer Carolina, Bianca and Alma graze beside the hut, and a rescue helicopter and a paraglider pass by during the day. In winter the cows leave the pasture, Albert, Benedikta and Anna wrap up and go inside when it snows, and the chimney smokes through the night. Each one has a card: hover over it, tap it or reach it with Tab.</p>
+      <p data-lang="it">D’estate Carolina, Bianca e Alma pascolano accanto alla malga e di giorno passano un elicottero di soccorso e un parapendio. D’inverno le mucche lasciano il pascolo, Albert, Benedikta e Anna si coprono e rientrano quando nevica, il camino fuma anche di notte e la notte della Vigilia Babbo Natale attraversa il cielo sulla sua slitta: se lo clicchi, suona la campanella. Ognuno ha una scheda: passaci sopra, toccalo o raggiungilo con Tab.</p>
+      <p data-lang="en">In summer Carolina, Bianca and Alma graze beside the hut, and a rescue helicopter and a paraglider pass by during the day. In winter the cows leave the pasture, Albert, Benedikta and Anna wrap up and go inside when it snows, the chimney smokes through the night, and on Christmas Eve night Santa’s sleigh crosses the sky: click him and he rings his bell. Each one has a card: hover over it, tap it or reach it with Tab.</p>
       <p data-lang="it">È una composizione artistica: il cielo è una proiezione verso sud e le stagioni seguono il calendario alpino ovunque tu sia. Sul telefono ruota lo schermo per vedere tutto il panorama.</p>
       <p data-lang="en">This is an artistic composition: the sky is a south-facing projection and the seasons follow the Alpine calendar wherever you are. On a phone, rotate the screen to see the whole panorama.</p>
       <p data-lang="it">Immagini rielaborate con ImageGen a partire dal paesaggio generato e dalla foto di riferimento <a href="https://commons.wikimedia.org/wiki/File:Gruppo_delle_Odle_dalla_malga_Geisleralm.jpg">«Gruppo delle Odle dalla malga Geisleralm» di Luca Lorenzi</a>. Modifiche: composizione, luce e cielo. Le immagini derivate sono distribuite con licenza <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>.</p>
       <p data-lang="en">Images reworked with ImageGen from the generated landscape and the reference photograph <a href="https://commons.wikimedia.org/wiki/File:Gruppo_delle_Odle_dalla_malga_Geisleralm.jpg">“Gruppo delle Odle dalla malga Geisleralm” by Luca Lorenzi</a>. Changes: composition, lighting and sky. Derived images are distributed under <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>.</p>
+      <p data-lang="it">Effetti sonori della slitta di Babbo Natale adattati da registrazioni in pubblico dominio (<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a>): <a href="https://commons.wikimedia.org/wiki/File:Sleigh_bells.wav">«Sleigh bells.wav» di The Midnite Wolf</a> (Wikimedia Commons) e <a href="https://freesound.org/people/Bollenator/sounds/325180/">«SantaClaus_HoHoHo.wav» di Bollenator</a> (Freesound).</p>
+      <p data-lang="en">Santa’s sleigh sound effects adapted from public-domain recordings (<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a>): <a href="https://commons.wikimedia.org/wiki/File:Sleigh_bells.wav">“Sleigh bells.wav” by The Midnite Wolf</a> (Wikimedia Commons) and <a href="https://freesound.org/people/Bollenator/sounds/325180/">“SantaClaus_HoHoHo.wav” by Bollenator</a> (Freesound).</p>
     </section>
   </main>
 
@@ -415,6 +446,22 @@
     }
     languageButton.addEventListener("click",() => { language = language === "it" ? "en" : "it"; applyLanguage(); });
     applyLanguage();
+    // Videos load only when they come near the screen and play only while
+    // visible; with reduced motion they keep their poster and get controls.
+    const stillMotion = matchMedia("(prefers-reduced-motion: reduce)");
+    const videoObserver = "IntersectionObserver" in window && new IntersectionObserver(entries => {
+      for (const {target, isIntersecting} of entries) {
+        if (stillMotion.matches) { target.controls = true; continue; }
+        if (isIntersecting) {
+          if (!target.src) target.src = target.dataset.src;
+          target.play().catch(() => { target.controls = true; });
+        } else target.pause();
+      }
+    }, {rootMargin: "200px 0px"});
+    document.querySelectorAll(".lazy-video").forEach(video => {
+      if (videoObserver) videoObserver.observe(video);
+      else { video.src = video.dataset.src; video.controls = true; }
+    });
   </script>
 </body>
 </html>

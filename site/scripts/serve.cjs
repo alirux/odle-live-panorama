@@ -9,6 +9,7 @@ const SOURCES = [site,path.resolve(site,'../core'),path.resolve(site,'..')];
 const TYPES = {
   '.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8',
   '.webp':'image/webp','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml','.ico':'image/x-icon',
+  '.m4a':'audio/mp4','.mp4':'video/mp4','.mp3':'audio/mpeg','.wav':'audio/wav',
   '.txt':'text/plain; charset=utf-8','.md':'text/plain; charset=utf-8'
 };
 const port = Number(process.argv[2] || 8765);
@@ -22,7 +23,22 @@ http.createServer((request,response) => {
     response.writeHead(404,{'Content-Type':'text/plain'}).end('Not found');
     return;
   }
-  response.writeHead(200,{'Content-Type':TYPES[path.extname(found)] || 'application/octet-stream'});
+  const type = TYPES[path.extname(found)] || 'application/octet-stream';
+  // Byte ranges, so that Safari can play videos from this server.
+  const size = fs.statSync(found).size;
+  const range = /^bytes=(\d*)-(\d*)$/.exec(request.headers.range || '');
+  if (range && (range[1] || range[2])) {
+    const start = range[1] ? Number(range[1]) : Math.max(0,size - Number(range[2]));
+    const end = range[1] && range[2] ? Math.min(Number(range[2]),size - 1) : size - 1;
+    if (start > end || start >= size) {
+      response.writeHead(416,{'Content-Range':`bytes */${size}`}).end();
+      return;
+    }
+    response.writeHead(206,{'Content-Type':type,'Accept-Ranges':'bytes','Content-Range':`bytes ${start}-${end}/${size}`,'Content-Length':end - start + 1});
+    fs.createReadStream(found,{start,end}).pipe(response);
+    return;
+  }
+  response.writeHead(200,{'Content-Type':type,'Accept-Ranges':'bytes','Content-Length':size});
   fs.createReadStream(found).pipe(response);
 }).listen(port,'127.0.0.1',() => console.log(`http://127.0.0.1:${port}/`));
 
