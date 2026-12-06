@@ -13,4 +13,10 @@ Luca Lorenzi:
 https://commons.wikimedia.org/wiki/File:Gruppo_delle_Odle_dalla_malga_Geisleralm.jpg
 The landscape was generated and reworked with artificial intelligence, with
 changes to composition, light, sky, hut and pasture.
-See docs/scene/README.md and the site's licence page for attribution and changes.
+Santa's sleigh sound effects are adapted from CC0 1.0 Public Domain recordings
+(https://creativecommons.org/publicdomain/zero/1.0/):
+- "Sleigh bells.wav" by The Midnite Wolf (Wikimedia Commons):
+  https://commons.wikimedia.org/wiki/File:Sleigh_bells.wav
+- "SantaClaus_HoHoHo.wav" by Bollenator (Freesound):
+  https://freesound.org/people/Bollenator/sounds/325180/
+See docs/scene/README.md, docs/assets/santa-sleigh.md and the site's licence page for attribution and changes.

@@ -113,5 +113,6 @@ node --test core/tests/*.test.cjs
 * Code (site, scene, screen saver and wallpapers): [Apache License 2.0](LICENSE).
 * Original prose: [CC BY-NC-SA 4.0](LICENSE-CONTENT.txt).
 * Landscape and derived images: CC BY-SA 3.0. They were generated and reworked with artificial intelligence from the photograph [“Gruppo delle Odle dalla malga Geisleralm” by Luca Lorenzi](https://commons.wikimedia.org/wiki/File:Gruppo_delle_Odle_dalla_malga_Geisleralm.jpg) (Wikimedia Commons, CC BY-SA 3.0).
+* Sound effects (Santa's sleigh): CC0 1.0 (Public Domain). Adapted from [“Sleigh bells.wav” by The Midnite Wolf](https://commons.wikimedia.org/wiki/File:Sleigh_bells.wav) (Wikimedia Commons) and [“SantaClaus_HoHoHo.wav” by Bollenator](https://freesound.org/people/Bollenator/sounds/325180/) (Freesound).
 
 The details are in [NOTICE](NOTICE) and on the site's [licence.html](site/licence.html) page.

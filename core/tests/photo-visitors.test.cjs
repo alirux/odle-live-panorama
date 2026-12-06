@@ -177,3 +177,312 @@ test('Anna keeps her accessible name with a photographic edelweiss in her title'
     assert.deepEqual(JSON.parse(JSON.stringify(life.hotspots[0].title)),['Anna',{badge:'edelweiss'}]);
   }
 });
+
+function santaRenderer(search='') {
+  const requests = [];
+  const scope = vm.createContext({
+    window: { PhotoLifeModel: M, PhotoSeasons: S },
+    Image: class { set src(v) { requests.push(v); } },
+    location: { search },
+    URLSearchParams
+  });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../assets/photo-visitors.js'), 'utf8'), scope);
+  const r = scope.window.photoVisitors;
+  r.assets.santa = { image: { width: 768, height: 1540 }, width: 768, height: 308 };
+  const draws = [];
+  const ctx = new Proxy({}, {
+    get(_target, prop) {
+      if (prop === 'drawImage') return (...args) => draws.push(args);
+      if (prop === 'createRadialGradient') return () => ({ addColorStop() {} });
+      return () => {};
+    }
+  });
+  const life = {
+    w: 1672, h: 941, hotspots: [], assets: {}, shadow() {},
+    tinted(_name) { return { width: 768, height: 1540 }; }
+  };
+  const rect = { x: 0, y: 0, scale: 1 };
+  const scene = { clipSky() {}, isSky() { return true; } };
+  return { r, draws, requests, ctx, life, rect, scene };
+}
+
+test('Santa sleigh is lazy-loaded only on Christmas Eve night or in preview', () => {
+  const { r, requests, ctx, life, rect, scene } = santaRenderer();
+  delete r.assets.santa;
+  const night = (month, day, hour) => ({ language: 'it', animationTime: 50000, simMs: 500000,
+    season: S.at({ year: 2026, month, day, hour }), hour, sunriseHour: 8, sunsetHour: 16.5 });
+  r.flights(life, ctx, scene, rect, { sunAltitude: -20 }, night(7, 15, 22));
+  r.flights(life, ctx, scene, rect, { sunAltitude: -20 }, night(12, 15, 22));
+  r.flights(life, ctx, scene, rect, { sunAltitude: 10 }, night(12, 24, 12));
+  assert.ok(!requests.includes('assets/photo/santa-sleigh.webp'));
+  r.flights(life, ctx, scene, rect, { sunAltitude: -20 }, night(12, 24, 22));
+  assert.ok(requests.includes('assets/photo/santa-sleigh.webp'));
+});
+
+test('Santa flies from sunset on Christmas Eve until the gifts appear at sunrise, never in snowfall or accelerated time', () => {
+  const { r, draws, ctx, life, rect, scene } = santaRenderer();
+  const at = (month, day, hour, extra = {}) => ({ language: 'it', simMs: 500000,
+    season: S.at({ year: month === 1 ? 2027 : 2026, month, day, hour }), hour, sunriseHour: 8, sunsetHour: 16.5, ...extra });
+  const fly = (options, ms) => { draws.length = 0; life.hotspots.length = 0;
+    r.flights(life, ctx, scene, rect, { sunAltitude: -20 }, { ...options, animationTime: ms }); return draws.length; };
+  // Clock origin, then the quiet gap before the crossing (20 s into each 120 s cycle).
+  assert.equal(fly(at(12, 24, 22), 0), 0);
+  assert.ok(fly(at(12, 24, 22), 40000) >= 1);
+  assert.equal(life.hotspots[0].id, 'santa');
+  assert.equal(life.hotspots[0].name, 'Babbo Natale');
+  assert.equal(fly(at(12, 24, 22), 100000), 0);
+  // Every two minutes.
+  assert.ok(fly(at(12, 24, 22), 160000) >= 1);
+  // From sunset on the 24th (16:30 here) until sunrise on the 25th (08:00).
+  assert.equal(fly(at(12, 24, 16.4), 40000), 0);
+  assert.ok(fly(at(12, 24, 16.6), 40000) >= 1);
+  assert.ok(fly(at(12, 25, 7.9), 40000) >= 1);
+  assert.equal(fly(at(12, 25, 8.1), 40000), 0);
+  // Never on other nights.
+  for (const [m, d] of [[12, 7], [12, 15], [12, 23], [12, 25], [12, 26], [1, 1]]) {
+    assert.equal(fly(at(m, d, 22), 40000), 0, `${m}/${d}`);
+  }
+  // Snowfall and accelerated time keep him away.
+  assert.equal(fly(at(12, 24, 22, { simMs: 60000 }), 40000), 0);
+  const eve = at(12, 24, 22);
+  assert.equal(fly({ ...eve, season: { ...eve.season, accelerated: true } }, 40000), 0);
+  // The sound button follows the same window.
+  assert.equal(r.isSantaSeason(at(12, 24, 12)), false);
+  assert.equal(r.isSantaSeason(at(12, 24, 17)), true);
+  assert.equal(r.isSantaSeason(at(12, 25, 4)), true);
+  assert.equal(r.isSantaSeason(at(12, 25, 10)), false);
+  assert.equal(r.isSantaSeason(at(12, 15, 22)), false);
+});
+
+test('Santa tooltip invites a click and drops the timetable, and his course stays almost level', () => {
+  const { r, ctx, life, rect, scene } = santaRenderer('?flightPreview=santa');
+  const base = { simMs: 500000, season: S.at({ year: 2026, month: 12, day: 24, hour: 22 }), hour: 22, sunriseHour: 8, sunsetHour: 16.5 };
+  r.flights(life, ctx, scene, rect, { sunAltitude: -20 }, { ...base, language: 'it', animationTime: 0 });
+  assert.deepEqual(JSON.parse(JSON.stringify(life.hotspots[0].rows)),
+    [['Renne', '4'], ['Cliccalo', 'Suona la campanella'], ['Suoni', 'Attivali per sentirlo']]);
+  r.audio.muted = false;
+  life.hotspots.length = 0;
+  r.flights(life, ctx, scene, rect, { sunAltitude: -20 }, { ...base, language: 'en', animationTime: 0 });
+  assert.deepEqual(JSON.parse(JSON.stringify(life.hotspots[0].rows)), [['Reindeer', '4'], ['Click him', 'He rings his bell']]);
+  // Over the whole crossing the height changes by well under the old 80-odd units.
+  const ys = [];
+  for (let ms = -23000; ms <= 32000; ms += 500) {
+    life.hotspots.length = 0;
+    r.flights(life, ctx, scene, rect, { sunAltitude: -20 }, { ...base, language: 'it', animationTime: ms });
+    if (life.hotspots[0]) ys.push(life.hotspots[0].y);
+  }
+  assert.ok(ys.length > 50);
+  assert.ok(Math.max(...ys) - Math.min(...ys) < 45, `height range ${Math.max(...ys) - Math.min(...ys)}`);
+});
+
+test('flights stay absent during static macOS wallpaper captures', () => {
+  const scope = vm.createContext({
+    window: { PhotoLifeModel: M, PhotoSeasons: S, odleWallpaperDrawn: 0 },
+    Image: class {},
+    location: { search: '?flightPreview=santa' },
+    URLSearchParams
+  });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../assets/photo-visitors.js'), 'utf8'), scope);
+  const r = scope.window.photoVisitors;
+  r.assets.santa = { image: { width: 768, height: 1540 }, width: 768, height: 308 };
+  const draws = [];
+  const ctx = new Proxy({}, { get: (_t, p) => p === 'drawImage' ? (...a) => draws.push(a) : () => {} });
+  const life = { w: 1672, h: 941, hotspots: [], assets: {}, shadow() {}, tinted: () => ({ width: 768, height: 1540 }) };
+  r.flights(life, ctx, { clipSky() {}, isSky: () => true }, { x: 0, y: 0, scale: 1 }, { sunAltitude: -20 },
+    { language: 'it', simMs: 500000, season: S.at({ year: 2026, month: 12, day: 24, hour: 22 }), hour: 22, sunriseHour: 8, animationTime: 0 });
+  assert.equal(draws.length, 0);
+});
+
+test('Santa animates reindeer gallop and periodic bell ringing, and freezes under reduced motion', () => {
+  const { r, draws, ctx, life, rect, scene } = santaRenderer('?flightPreview=santa');
+  const base = { language: 'it', simMs: 500000, season: S.at({ year: 2026, month: 12, day: 15, hour: 21 }), hour: 21, sunriseHour: 8 };
+  const gallopRows = new Set();
+  const bellXs = new Set();
+  let quietBellFrames = 0;
+  for (let ms = 0; ms < 7000; ms += 100) {
+    draws.length = 0;
+    r.flights(life, ctx, scene, rect, { sunAltitude: -20 }, { ...base, animationTime: ms });
+    assert.ok(draws.length === 1 || draws.length === 2);
+    if (draws.length === 1) {
+      quietBellFrames++;
+      gallopRows.add(Math.round(draws[0][2] / 308));
+    } else {
+      // First draw is row 4 (bell pose), second draw is galloping reindeer half
+      assert.equal(Math.round(draws[0][2] / 308), 4);
+      bellXs.add(draws[0][1]);
+      gallopRows.add(Math.round(draws[1][2] / 308));
+    }
+  }
+  assert.deepEqual([...gallopRows].sort(), [0, 1, 2, 3]);
+  assert.equal(bellXs.size, 2);
+  assert.ok(quietBellFrames > 0);
+  // Reduced motion holds static gallop frame 2 with bell lowered
+  draws.length = 0;
+  r.flights(life, ctx, scene, rect, { sunAltitude: -20 }, { ...base, reducedMotion: true, animationTime: 500 });
+  assert.equal(draws.length, 1);
+  assert.equal(Math.round(draws[0][2] / 308), 2);
+});
+
+test('flightPreview=santa starts mid-flight and progresses left to right even outside December', () => {
+  const { r, ctx, life, rect, scene } = santaRenderer('?flightPreview=santa');
+  const summer = S.at({ year: 2026, month: 7, day: 15, hour: 12 });
+  r.flights(life, ctx, scene, rect, { sunAltitude: 30 }, { language: 'it', simMs: 500000, season: summer, animationTime: 0 });
+  const x0 = life.hotspots[0].x;
+  life.hotspots.length = 0;
+  r.flights(life, ctx, scene, rect, { sunAltitude: 30 }, { language: 'it', simMs: 500000, season: summer, animationTime: 5000 });
+  const x1 = life.hotspots[0].x;
+  assert.ok(x1 > x0);
+});
+
+test('Santa starts muted by default, plays bells & Ho-Ho-Ho when unmuted on interactive pages, and stays silent in screen saver', () => {
+  const { r, ctx, life, rect, scene } = santaRenderer();
+  const night = S.at({ year: 2026, month: 12, day: 24, hour: 22 });
+  const base = { language: 'it', simMs: 500000, season: night, hour: 22, sunriseHour: 8, sunsetHour: 16.5 };
+  const rings = [], laughs = [], pans = [];
+  r.audio.preload = () => {};
+  r.audio.setPan = pan => pans.push(pan);
+  r.audio.playBells = (pan, intensity, offset) => { rings.push({ pan, intensity, offset }); return true; };
+  r.audio.playHoHoHo = (pan, intensity) => { laughs.push({ pan, intensity }); return true; };
+
+  assert.equal(r.audio.isMuted(), true);
+  // Silent by default even on interactive pages until user unmutes.
+  life.tooltip = {};
+  r.flights(life, ctx, scene, rect, { sunAltitude: -20 }, { ...base, animationTime: 0 });
+  for (let s = 20; s <= 75; s++) {
+    r.flights(life, ctx, scene, rect, { sunAltitude: -20 }, { ...base, animationTime: s * 1000 });
+  }
+  assert.equal(rings.length, 0);
+  assert.equal(laughs.length, 0);
+
+  // Silent without life.tooltip (e.g. macOS screen saver) even if unmuted.
+  r.audio.setMuted(false);
+  delete life.tooltip;
+  for (let s = 140; s <= 195; s++) {
+    r.flights(life, ctx, scene, rect, { sunAltitude: -20 }, { ...base, animationTime: s * 1000 });
+  }
+  assert.equal(rings.length, 0);
+  assert.equal(laughs.length, 0);
+
+  // On the interactive site when unmuted, sleigh bells trigger once per 7s burst and Ho-Ho-Ho twice per pass.
+  life.tooltip = {};
+  for (let ms = 260000; ms <= 315000; ms += 50) {
+    r.flights(life, ctx, scene, rect, { sunAltitude: -20 }, { ...base, animationTime: ms });
+  }
+  assert.ok(rings.length >= 6 && rings.length <= 9, `expected ~8 sleigh-bell bursts in 55s, got ${rings.length}`);
+  assert.equal(laughs.length, 2);
+  assert.ok(laughs[1].pan > laughs[0].pan, 'voice pans left to right with sleigh');
+  assert.ok(rings[rings.length - 1].pan > rings[0].pan, 'bells pan left to right with sleigh');
+  assert.ok(pans[pans.length - 1] > pans[0], 'live stereo pan updates left to right');
+
+  // Reduced motion suppresses sound effects.
+  rings.length = 0; laughs.length = 0;
+  for (let ms = 380000; ms <= 435000; ms += 100) {
+    r.flights(life, ctx, scene, rect, { sunAltitude: -20 }, { ...base, reducedMotion: true, animationTime: ms });
+  }
+  assert.equal(rings.length, 0);
+  assert.equal(laughs.length, 0);
+});
+
+test('clicking Santa always rings his bell on screen and, with sounds on, plays at once without waiting for the resume', async () => {
+  const { r, draws, ctx, life, rect, scene } = santaRenderer('?flightPreview=santa');
+  const base = { language: 'it', simMs: 500000, season: S.at({ year: 2026, month: 12, day: 24, hour: 22 }), hour: 22, sunriseHour: 8, sunsetHour: 16.5 };
+  // A moment with the bell lowered (outside the 7 s ringing bursts).
+  const quiet = 4000;
+  r.flights(life, ctx, scene, rect, { sunAltitude: -20 }, { ...base, animationTime: quiet });
+  assert.equal(draws.length, 1);
+  // Muted: no sound, but the click still makes him ring the bell.
+  const calls = [];
+  r.audio.playBells = (...a) => { calls.push(['bells', a[5]]); return true; };
+  r.audio.playHoHoHo = (...a) => { calls.push(['ho', a[3]]); return true; };
+  assert.equal(r.greetSanta(), true);
+  draws.length = 0;
+  r.flights(life, ctx, scene, rect, { sunAltitude: -20 }, { ...base, animationTime: quiet + 100 });
+  assert.equal(draws.length, 2, 'bell pose drawn');
+  assert.equal(Math.round(draws[0][2] / 308), 4);
+  assert.equal(calls.length, 0);
+  // The greeting lasts a couple of seconds.
+  draws.length = 0;
+  r.flights(life, ctx, scene, rect, { sunAltitude: -20 }, { ...base, animationTime: quiet + 2600 });
+  assert.equal(draws.length, 1);
+  // Sounds on, clips decoded, context still resuming: both sounds are scheduled immediately.
+  r.audio.muted = false;
+  r.audio.unlock = () => Promise.resolve(false);
+  r.audio.clips.bells.buffer = {};
+  r.audio.clips.ho.buffer = {};
+  r.greetSanta();
+  assert.deepEqual(calls, [['bells', true], ['ho', true]]);
+  // Clips not decoded yet: they play as soon as decoding ends.
+  calls.length = 0;
+  r.audio.clips.bells.buffer = null;
+  r.audio.clips.ho.buffer = null;
+  r.audio.loadClip = () => Promise.resolve({});
+  r.greetSanta();
+  assert.equal(calls.length, 0);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(calls.length, 2);
+});
+
+test('playClip schedules on a resuming context only when asked to play at once, and setPan is smooth', () => {
+  const { r } = santaRenderer();
+  r.audio.muted = false;
+  const started = [];
+  const node = () => ({ connect() {}, gain: {}, pan: {} });
+  r.audio.ctx = { state: 'suspended', currentTime: 1.5,
+    createBufferSource: () => ({ ...node(), start: (...a) => started.push(a) }),
+    createGain: node, createStereoPanner: node };
+  r.audio.master = node();
+  r.audio.clips.bells.buffer = { duration: 2 };
+  assert.equal(r.audio.playClip('bells', 0, .5), false);
+  assert.equal(r.audio.playClip('bells', 0, .5, 0, null, true), true);
+  assert.equal(started.length, 1);
+  // Smooth pan uses setTargetAtTime when available
+  const smoothCalls = [];
+  r.audio.activePanners.clear();
+  r.audio.activePanners.add({ pan: { setTargetAtTime: (...args) => smoothCalls.push(args) } });
+  r.audio.setPan(.35);
+  assert.equal(smoothCalls.length, 1);
+  assert.equal(smoothCalls[0][0], .35);
+  assert.equal(smoothCalls[0][1], 1.5);
+});
+
+test('sound toggle: audible only once unblocked, muting stops clips, turning on plays a short jingle at once', async () => {
+  const { r } = santaRenderer();
+  const a = r.audio;
+  // Turned on but no audio context yet (blocked until a gesture): not audible.
+  a.muted = false;
+  assert.equal(a.isAudible(), false);
+  const stopped = [];
+  const node = () => ({ connect() {}, gain: { value: 1, cancelScheduledValues() {} }, pan: {} });
+  a.ctx = { state: 'running', currentTime: 2,
+    createBufferSource: () => ({ ...node(), start() {}, stop() { stopped.push(1); } }),
+    createGain: node, createStereoPanner: node, suspend: () => Promise.resolve(), resume: () => Promise.resolve() };
+  a.master = node();
+  assert.equal(a.isAudible(), true);
+  // A laugh is playing when the user mutes: it is stopped, not paused.
+  a.clips.ho.buffer = { duration: 2 };
+  assert.equal(a.playClip('ho', 0, .5), true);
+  a.setMuted(true);
+  assert.equal(stopped.length, 1);
+  assert.equal(a.activeSources.size, 0);
+  assert.equal(a.master.gain.value, 0);
+  assert.equal(a.isAudible(), false);
+  // Turning the sounds on plays a short bell jingle right away.
+  const jingles = [];
+  a.playBells = (...args) => { jingles.push(args); return true; };
+  a.clips.bells.buffer = { duration: 2 };
+  a.setMuted(false);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(jingles.length, 1);
+  assert.equal(jingles[0][5], true, 'scheduled at once');
+  assert.equal(a.master.gain.value, 1);
+});
+
+test('Santa is never clipped to the sky and keeps his card over the mountains', () => {
+  const { r, ctx, life, rect } = santaRenderer('?flightPreview=santa');
+  let clipped = 0;
+  const scene = { clipSky() { clipped++; }, isSky() { return false; } };
+  r.flights(life, ctx, scene, rect, { sunAltitude: -20 }, { language: 'it', simMs: 500000,
+    season: S.at({ year: 2026, month: 12, day: 24, hour: 22 }), hour: 22, sunriseHour: 8, sunsetHour: 16.5, animationTime: 0 });
+  assert.equal(clipped, 0);
+  assert.equal(life.hotspots[0].id, 'santa');
+});

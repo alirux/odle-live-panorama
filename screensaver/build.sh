@@ -46,7 +46,7 @@ cp "$here"/Resources/thumbnail*.png "$contents/Resources/"
 # The screen saver's own page and the shared scene assets; the site's
 # interface (odle-ui.js, photo-life.css) is not loaded by the page.
 cp "$here/web/index.html" "$contents/Resources/web/"
-rsync -a --exclude .DS_Store --exclude "*.md" --exclude "*.css" "$repo/core/assets/" "$contents/Resources/web/assets/"
+rsync -a --exclude .DS_Store --exclude "*.md" --exclude "*.css" --exclude "audio" "$repo/core/assets/" "$contents/Resources/web/assets/"
 
 codesign --force --sign - "$out"
 echo "Built $out"
